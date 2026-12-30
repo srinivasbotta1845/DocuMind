@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DocuMind</title>
+<style>
+:root{--bg:#eef2f6;--paper:#fff;--ink:#14213d;--mark:#ffe45c;--blue:#2447c8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Georgia,serif}
+main{max-width:720px;margin:auto;padding:32px 20px}
+h1{font-size:3rem;margin:0}
+section,article{background:var(--paper);border-left:6px solid var(--blue);padding:16px 20px;margin:20px 0}
+input,button{font:inherit;padding:10px}
+input[type=text]{width:100%;margin-bottom:8px}
+button{background:var(--ink);color:#fff;border:0;cursor:pointer}
+button:disabled{opacity:.5}
+.answer{white-space:pre-wrap}
+summary{cursor:pointer;background:var(--mark);display:inline-block;padding:0 6px;margin-top:6px}
+details p{font-size:.9rem}
+</style></head><body><main>
+<h1>DocuMind</h1>
+<p>Ask your PDF a question and check the answer against its pages.</p>
+<section><form id="up"><input type="file" name="pdf" accept=".pdf" required> <button>Read PDF</button></form></section>
+<section><form id="q"><input type="text" id="question" placeholder="What does the document say about…" required><button>Ask</button></form></section>
+<p id="status" role="status"></p>
+<div id="log"></div>
+</main><script>
+const $ = id => document.getElementById(id);
+const el = (tag, text, parent) => { const e = document.createElement(tag); e.textContent = text; parent.append(e); return e; };
+async function send(form, url, options, wait) {
+  const button = form.querySelector('button');
+  button.disabled = true; $('status').textContent = wait;
+  try {
+    const res = await fetch(url, options), data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    $('status').textContent = '';
+    return data;
+  } catch (e) { $('status').textContent = e.message; }
+  finally { button.disabled = false; }
+}
+$('up').onsubmit = async e => {
+  e.preventDefault();
+  const d = await send(e.target, '/upload', {method:'POST', body:new FormData(e.target)}, 'Reading your PDF…');
+  if (d) { $('log').replaceChildren(); $('status').textContent = `Read ${d.name} (${d.chunks} passages). Ask away.`; }
+};
+$('q').onsubmit = async e => {
+  e.preventDefault();
+  const question = $('question').value;
+  const d = await send(e.target, '/ask', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question})}, 'Thinking…');
+  if (!d) return;
+  const card = document.createElement('article');
+  el('strong', question, card);
+  el('p', d.answer, card).className = 'answer';
+  d.sources.forEach(s => { const det = el('details', '', card); el('summary', `Page ${s.page}`, det); el('p', s.text, det); });
+  $('log').prepend(card);
+};
+</script></body></html>
